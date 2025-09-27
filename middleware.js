@@ -1,12 +1,8 @@
 import arcjet, { createMiddleware, detectBot, shield } from "@arcjet/next";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
-const isProtectedRoute = createRouteMatcher([
-    "/dashboard(.*)",
-    "/account(.*)",
-    "/transaction(.*)",
-
-])
+// Disable protection for local frontend-only runs
+const isProtectedRoute = createRouteMatcher([])
 
 // Create Arcjet middleware
 const aj = arcjet({

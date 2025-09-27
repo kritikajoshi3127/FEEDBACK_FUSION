@@ -11,7 +11,6 @@ generator client {
 datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -20,9 +19,15 @@ model User {
   email        String        @unique
   name         String?
   imageUrl     String?
+  role         UserRole      @default(EMPLOYEE)
   transactions Transaction[]
   accounts     Account[]
   budgets      Budget[]
+  feedbackCycles      FeedbackCycle[]    @relation("OwnerCycles")
+  feedbackRequests    FeedbackRequest[]  @relation("RequesterRequests")
+  feedbackResponses   FeedbackResponse[] @relation("ResponderResponses")
+  subjectRequests     FeedbackRequest[]  @relation("SubjectRequests")
+  subjectSummaries    FeedbackSummary[] @relation("SubjectSummaries")
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
@@ -91,6 +96,90 @@ enum TransactionStatus {
   PENDING
   COMPLETED
   FAILED
+}
+
+enum UserRole {
+  EMPLOYEE
+  MANAGER
+  HR_ADMIN
+}
+
+model FeedbackCycle {
+  id            String    @id @default(uuid())
+  name          String
+  description   String?
+  isAnonymous   Boolean   @default(true)
+  startsAt      DateTime
+  endsAt        DateTime
+  ownerId       String
+  owner         User      @relation(name: "OwnerCycles", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  requests      FeedbackRequest[]
+  summaries     FeedbackSummary[]
+
+  @@index([ownerId])
+  @@map("feedback_cycles")
+}
+
+model FeedbackRequest {
+  id              String    @id @default(uuid())
+  cycleId         String
+  cycle           FeedbackCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  requesterId     String
+  requester       User      @relation(name: "RequesterRequests", fields: [requesterId], references: [id], onDelete: Cascade)
+  subjectUserId   String
+  subjectUser     User      @relation(name: "SubjectRequests", fields: [subjectUserId], references: [id], onDelete: Cascade)
+  isAnonymous     Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  responses       FeedbackResponse[]
+
+  @@index([cycleId])
+  @@index([requesterId])
+  @@index([subjectUserId])
+  @@map("feedback_requests")
+}
+
+model FeedbackResponse {
+  id              String    @id @default(uuid())
+  requestId       String
+  request         FeedbackRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  responderId     String
+  responder       User      @relation(name: "ResponderResponses", fields: [responderId], references: [id], onDelete: Cascade)
+  content         String
+  sentiment       Sentiment?
+  themes          String[]  @default([])
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([requestId])
+  @@index([responderId])
+  @@map("feedback_responses")
+}
+
+model FeedbackSummary {
+  id              String    @id @default(uuid())
+  cycleId         String
+  cycle           FeedbackCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  subjectUserId   String
+  subjectUser     User      @relation(name: "SubjectSummaries", fields: [subjectUserId], references: [id], onDelete: Cascade)
+  strengths       String?
+  improvements    String?
+  reviewerCount   Int       @default(0)
+  generatedAt     DateTime  @default(now())
+
+  @@unique([cycleId, subjectUserId])
+  @@index([subjectUserId])
+  @@map("feedback_summaries")
+}
+
+enum Sentiment {
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
 }
 
 model Budget {

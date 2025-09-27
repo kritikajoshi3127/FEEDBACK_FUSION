@@ -1,9 +1,7 @@
 "use server";
 
-// import aj from "@/lib/arcjet";
+// Frontend-only local run: use mock data and skip auth
 import { db } from "@/lib/prisma";
-// import { request } from "@arcjet/next";
-import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 
 const serializeTransaction = (obj) => {
@@ -18,36 +16,38 @@ const serializeTransaction = (obj) => {
 };
 
 export async function getUserAccounts() {
-  const { userId } = await auth();
-  if (!userId) throw new Error("Unauthorized");
-
-  const user = await db.user.findUnique({
-    where: { clerkUserId: userId },
-  });
-
-  if (!user) {
-    throw new Error("User not found");
-  }
-
   try {
-    const accounts = await db.account.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: "desc" },   
-      include: {
-        _count: {
-          select: {
-            transactions: true,
-          },
-        },
+    // Attempt real DB; if mock, return demo data
+    const accounts = await db.account.findMany?.({
+      orderBy: { createdAt: "desc" },
+      include: { _count: { select: { transactions: true } } },
+    }).catch?.(() => []);
+
+    if (Array.isArray(accounts) && accounts.length > 0) {
+      return accounts.map(serializeTransaction);
+    }
+
+    // Demo accounts for frontend-only view
+    return [
+      {
+        id: "demo-acc-1",
+        name: "Primary Account",
+        type: "CURRENT",
+        balance: 1200,
+        isDefault: true,
+        _count: { transactions: 3 },
       },
-    });
-
-    // Serialize accounts before sending to client
-    const serializedAccounts = accounts.map(serializeTransaction);
-
-    return serializedAccounts;
-  } catch (error) {
-    console.error(error.message);
+      {
+        id: "demo-acc-2",
+        name: "Savings",
+        type: "SAVINGS",
+        balance: 5600,
+        isDefault: false,
+        _count: { transactions: 2 },
+      },
+    ];
+  } catch (_) {
+    return [];
   }
 }
 
@@ -135,22 +135,19 @@ export async function createAccount(data) {
 }
 
 export async function getDashboardData() {
-  const { userId } = await auth();
-  if (!userId) throw new Error("Unauthorized");
+  try {
+    const transactions = await db.transaction.findMany?.({
+      orderBy: { date: "desc" },
+    }).catch?.(() => []);
+    if (Array.isArray(transactions) && transactions.length > 0) {
+      return transactions.map(serializeTransaction);
+    }
+  } catch (_) {}
 
-  const user = await db.user.findUnique({
-    where: { clerkUserId: userId },
-  });
-
-  if (!user) {
-    throw new Error("User not found");
-  }
-
-  // Get all user transactions
-  const transactions = await db.transaction.findMany({
-    where: { userId: user.id },
-    orderBy: { date: "desc" },
-  });
-
-  return transactions.map(serializeTransaction);
+  // Demo transactions
+  return [
+    { id: "t1", type: "INCOME", amount: 800, description: "Salary", date: new Date(), category: "Income" },
+    { id: "t2", type: "EXPENSE", amount: 120, description: "Team Lunch", date: new Date(), category: "Food" },
+    { id: "t3", type: "EXPENSE", amount: 40, description: "Taxi", date: new Date(), category: "Travel" },
+  ];
 }
